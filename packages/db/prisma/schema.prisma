@@ -1,0 +1,327 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  name        String
+  industry    String?
+  timezone    String   @default("America/Denver")
+  domains     String[]
+  parentId    String?
+  parent      Organization? @relation("OrgHierarchy", fields: [parentId], references: [id])
+  children    Organization[] @relation("OrgHierarchy")
+  accounts    Account[]
+  users       User[]
+  vendors     Vendor[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model User {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  name        String
+  email       String   @unique
+  role        UserRole
+  timezone    String   @default("America/Denver")
+  vendorRep   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  ownedAccounts Account[] @relation("AccountOwner")
+  tasks       Task[]    @relation("TaskAssignee")
+  renewals    Renewal[]
+}
+
+enum UserRole {
+  account_manager
+  sales_engineer
+  customer_success
+  leadership
+  vendor_rep
+}
+
+model Account {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  name        String
+  owner       User?    @relation("AccountOwner", fields: [ownerUserId], references: [id])
+  ownerUserId String?
+  healthScore Int      @default(0)
+  renewalRisk String   @default("low")
+  notes       String?
+  contacts    Contact[]
+  subscriptions Subscription[]
+  evaluations Evaluation[]
+  meetings    Meeting[]
+  tasks       Task[]
+  files       FileArtifact[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  activityLogs ActivityLog[]
+}
+
+model Contact {
+  id          String   @id @default(cuid())
+  account     Account  @relation(fields: [accountId], references: [id])
+  accountId   String
+  name        String
+  title       String?
+  email       String
+  phone       String?
+  isExec      Boolean @default(false)
+  writingStyle String? @default("no-dashes")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model Vendor {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  name        String
+  programTiers Json?
+  contacts    Json?
+  telemetryAdapter String?
+  products    Product[]
+  subscriptions Subscription[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  vendor      Vendor?  @relation(fields: [vendorId], references: [id])
+  vendorId    String?
+  name        String
+  category    String
+  skuPattern  String?
+  attributes  Json?
+  subscriptions Subscription[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model Subscription {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  account     Account  @relation(fields: [accountId], references: [id])
+  accountId   String
+  product     Product? @relation(fields: [productId], references: [id])
+  productId   String?
+  vendor      Vendor?  @relation(fields: [vendorId], references: [id])
+  vendorId    String?
+  sku         String
+  qty         Int
+  startDate   DateTime
+  endDate     DateTime
+  termMonths  Int
+  autoRenew   Boolean @default(false)
+  noticePeriodDays Int @default(30)
+  cotermGroupId String?
+  msrp        Decimal @db.Decimal(12,2)
+  cost        Decimal @db.Decimal(12,2)
+  sellPrice   Decimal @db.Decimal(12,2)
+  gm          Decimal @db.Decimal(5,2)
+  supportTier String?
+  renewal     Renewal?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  @@unique([orgId, sku])
+}
+
+enum RenewalStatus {
+  planned
+  advisory_sent
+  evaluation
+  renewing
+  lost
+  deferred
+}
+
+model Renewal {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+  subscriptionId String
+  status      RenewalStatus @default(planned)
+  advisoryDate DateTime
+  nextActionAt DateTime?
+  owner       User? @relation(fields: [ownerUserId], references: [id])
+  ownerUserId String?
+  playbookId  String?
+  forecastProbability Int @default(0)
+  notes       String?
+  evaluation  Evaluation?
+  tasks       Task[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+enum EvaluationStatus {
+  planned
+  active
+  completed
+  abandoned
+}
+
+model Evaluation {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  account     Account @relation(fields: [accountId], references: [id])
+  accountId   String
+  renewal     Renewal? @relation(fields: [renewalId], references: [id])
+  renewalId   String?
+  contenders  Json
+  criteria    Json
+  plan        Json?
+  timeline    Json?
+  status      EvaluationStatus @default(planned)
+  outcome     Json?
+  artifacts   Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model Meeting {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  account     Account @relation(fields: [accountId], references: [id])
+  accountId   String
+  subject     String
+  startsAt    DateTime
+  endsAt      DateTime
+  attendees   Json
+  externalLink String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+enum TaskStatus {
+  open
+  in_progress
+  completed
+  blocked
+}
+
+enum TaskType {
+  email
+  call
+  prep
+  quote
+  meeting
+  followup
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  type        TaskType
+  status      TaskStatus @default(open)
+  dueAt       DateTime?
+  assignee    User? @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  assigneeId  String?
+  relatedType String
+  relatedId   String
+  checklist   Json?
+  renewal     Renewal? @relation(fields: [renewalId], references: [id])
+  renewalId   String?
+  account     Account? @relation(fields: [accountId], references: [id])
+  accountId   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+enum EmailStyle {
+  default
+  no_dashes
+}
+
+model EmailTemplate {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  name        String
+  variables   String[]
+  bodyMarkdown String
+  stylePrefs  Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+enum IntegrationKind {
+  crm
+  psa
+  email
+  calendar
+  cpq
+  telemetry
+  storage
+  auth
+}
+
+model IntegrationAccount {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  kind        IntegrationKind
+  auth        Json
+  scopes      String[]
+  status      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  actor       User? @relation(fields: [actorUserId], references: [id])
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  at          DateTime @default(now())
+  diff        Json?
+}
+
+model FileArtifact {
+  id          String   @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id])
+  orgId       String
+  account     Account @relation(fields: [accountId], references: [id])
+  accountId   String
+  kind        String
+  url         String
+  createdAt   DateTime @default(now())
+  createdBy   String
+}
