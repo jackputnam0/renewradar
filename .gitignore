@@ -1,0 +1,16 @@
+node_modules
+.pnpm-store
+.env
+.env.local
+.prisma
+coverage
+/dist
+/apps/web/node_modules
+/apps/api/node_modules
+/packages/*/node_modules
+.DS_Store
+.tmp
+.idea
+.vscode
+storybook-static
+*.log
